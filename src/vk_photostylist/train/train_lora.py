@@ -151,7 +151,7 @@ def main(cfg: DictConfig):
         per_device_eval_batch_size=cfg.batch_size,
         gradient_accumulation_steps=cfg.gradient_accumulation,
         learning_rate=cfg.learning_rate,
-        warmup_ratio=0.05,
+        warmup_steps=1 if short_run else 10,
         lr_scheduler_type="cosine",
         bf16=True,
         gradient_checkpointing=True,
