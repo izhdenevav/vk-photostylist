@@ -67,6 +67,7 @@ def encode_row(row, tokenizer, system_prompt):
         messages,
         tokenize=True,
         add_generation_prompt=True,
+        return_dict=False,
     )
 
     answer = json.dumps({"style": row["style"]})
