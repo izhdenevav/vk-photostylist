@@ -1,0 +1,18 @@
+model: Qwen/Qwen2.5-1.5B-Instruct
+data: src/data/raw/styles.jsonl
+output: artifacts/qwen25-15b-styles
+seed: 42
+
+epochs: 1
+max_steps: -1
+batch_size: 2
+gradient_accumulation: 8
+learning_rate: 0.0002
+
+lora_rank: 8
+lora_alpha: 16
+lora_dropout: 0.05
+
+hydra:
+  job:
+    chdir: false
