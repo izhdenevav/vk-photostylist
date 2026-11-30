@@ -1,5 +1,4 @@
 import functools
-import json
 import logging
 import os
 from pathlib import Path
@@ -107,46 +106,93 @@ def bg_remove(image: np.ndarray) -> np.ndarray:
     return _to_ndarray(_bg_remove_module()(image))
 
 
+def sepia(image: np.ndarray) -> np.ndarray:
+    kernel = np.array(
+        [
+            [0.272, 0.534, 0.131],
+            [0.349, 0.686, 0.168],
+            [0.393, 0.769, 0.189],
+        ]
+    )
+    return cv2.transform(image, kernel)
+
+
+def contrast(image: np.ndarray) -> np.ndarray:
+    return cv2.convertScaleAbs(image, alpha=1.5, beta=0)
+
+
+def film_grain(image: np.ndarray) -> np.ndarray:
+    noise = np.random.normal(0, 15, image.shape).astype(np.int16)
+    return np.clip(image.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+
+
+def vignette(image: np.ndarray) -> np.ndarray:
+    h, w = image.shape[:2]
+    kernel_x = cv2.getGaussianKernel(w, w / 2)
+    kernel_y = cv2.getGaussianKernel(h, h / 2)
+    mask = kernel_y @ kernel_x.T
+    mask = mask / mask.max()
+    mask = 0.4 + 0.6 * mask
+    return np.clip(image.astype(np.float32) * mask[:, :, None], 0, 255).astype(np.uint8)
+
+
+def cool_tone(image: np.ndarray) -> np.ndarray:
+    result = image.astype(np.float32)
+    result[:, :, 0] *= 1.15
+    result[:, :, 2] *= 0.9
+    return np.clip(result, 0, 255).astype(np.uint8)
+
+
+def warm_tone(image: np.ndarray) -> np.ndarray:
+    result = image.astype(np.float32)
+    result[:, :, 0] *= 0.9
+    result[:, :, 2] *= 1.15
+    return np.clip(result, 0, 255).astype(np.uint8)
+
+
+def sharpen(image: np.ndarray) -> np.ndarray:
+    kernel = np.array(
+        [
+            [0, -1, 0],
+            [-1, 5, -1],
+            [0, -1, 0],
+        ]
+    )
+    return cv2.filter2D(image, -1, kernel)
+
+
+def soft_focus(image: np.ndarray) -> np.ndarray:
+    blurred = cv2.GaussianBlur(image, (0, 0), 5)
+    return cv2.addWeighted(image, 0.65, blurred, 0.35, 0)
+
+
+def pixelate(image: np.ndarray) -> np.ndarray:
+    h, w = image.shape[:2]
+    small = cv2.resize(image, (max(1, w // 20), max(1, h // 20)))
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_NEAREST)
+
+
 STYLES = {
     "monochrome": monochrome,
-    "negative": negative,
-    "blur": blur,
-    "bg_blur": bg_blur,
-    "bg_remove": bg_remove,
+    "sepia": sepia,
+    "contrast": contrast,
+    "film_grain": film_grain,
+    "vignette": vignette,
+    "cool_tone": cool_tone,
+    "warm_tone": warm_tone,
+    "sharpen": sharpen,
+    "soft_focus": soft_focus,
+    "pixelate": pixelate,
 }
 
 
-def choose_style(text: str) -> str:
-    available = ", ".join(STYLES)
-    hint = (
-        f'Напишите, например: {{"style": "monochrome"}}. Доступные стили: {available}'
-    )
-
-    cleaned = text.strip()
-    for quote in "“”«»":
-        cleaned = cleaned.replace(quote, '"')
-
-    if not cleaned:
-        raise StyleError(f"Добавьте к фото описание обработки. {hint}")
-
-    try:
-        data = json.loads(cleaned)
-    except json.JSONDecodeError:
-        style = cleaned.lower()
-        if style in STYLES:
-            return style
-        raise StyleError(f"Не понял команду. {hint}") from None
-
-    if not isinstance(data, dict) or "style" not in data:
-        raise StyleError(f"Не понял команду. {hint}")
-
-    style = str(data["style"]).strip().lower()
-    if style not in STYLES:
-        raise StyleError(f"Неизвестный стиль «{style}». Доступные стили: {available}")
-    return style
-
-
 def apply_style(image: bytes, style: str) -> bytes:
+    if style == "default":
+        raise StyleError("Не удалось определить подходящий стиль обработки")
+
+    if style not in STYLES:
+        raise StyleError(f"Неизвестный стиль: {style}")
+
     array = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
 
     if array is None:
@@ -155,7 +201,11 @@ def apply_style(image: bytes, style: str) -> bytes:
     array = _limit_size(array)
     result = _ensure_bgr(_to_ndarray(STYLES[style](array)))
 
-    ok, encoded = cv2.imencode(".jpg", result, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+    ok, encoded = cv2.imencode(
+        ".jpg",
+        result,
+        [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY],
+    )
 
     if not ok:
         raise RuntimeError("Не удалось закодировать результат в JPEG")

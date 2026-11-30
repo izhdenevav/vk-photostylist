@@ -8,7 +8,6 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from vk_photostylist.infer.prompts import build_system_prompt
 from vk_photostylist.infer.styles import Style
 
-
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ADAPTER_DIR = ROOT / "models" / "qwen2.5-1.5b-styles-lora"
 
@@ -30,7 +29,8 @@ class LocalStyleClassifier:
         base_model = AutoModelForCausalLM.from_pretrained(
             model_name,
             dtype=dtype,
-            attn_implementation="sdpa",
+            # attn_implementation="sdpa",
+            attn_implementation="eager",
         )
         self.model = PeftModel.from_pretrained(base_model, str(adapter_dir))
         self.model.to(self.device)
@@ -59,6 +59,7 @@ class LocalStyleClassifier:
             do_sample=False,
             num_beams=1,
             max_new_tokens=50,
+            use_cache=True,
             pad_token_id=self.tokenizer.pad_token_id,
         )
 
