@@ -34,6 +34,14 @@ def images_path(data_path: Path) -> Path:
     return data_path / "images"
 
 
+def _is_git_lfs_pointer(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as f:
+        header = f.read(64)
+    return header.startswith(b"version https://git-lfs.github.com/spec/v1")
+
+
 @pytest.fixture
 def model_path(request, models_root: Path) -> tuple[Path, Path]:
     model_name = request.param
@@ -48,10 +56,16 @@ def model_path(request, models_root: Path) -> tuple[Path, Path]:
     if model_name not in model_mapping:
         raise ValueError(f"Unknown model: {model_name}")
 
-    return (
-        models_root / model_mapping[model_name][0],
-        models_root / model_mapping[model_name][1],
-    )
+    encoder = models_root / model_mapping[model_name][0]
+    decoder = models_root / model_mapping[model_name][1]
+
+    for path in (encoder, decoder):
+        if not path.exists() or _is_git_lfs_pointer(path):
+            pytest.skip(
+                f"SAM model file {path.name} is missing or an unfetched Git LFS pointer"
+            )
+
+    return encoder, decoder
 
 
 @pytest.fixture
