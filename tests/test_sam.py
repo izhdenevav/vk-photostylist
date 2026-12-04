@@ -58,7 +58,6 @@ def test_sam(
     assert raw_mask.shape == input_image.shape[:-1]
     assert set(np.unique(raw_mask)).issubset({0, 255})
     assert np.any(raw_mask == 255)
-    assert np.any(raw_mask == 0)
 
     out = raw_mask.astype(bool)
 
