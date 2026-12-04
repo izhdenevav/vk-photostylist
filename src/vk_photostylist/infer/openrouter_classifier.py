@@ -11,7 +11,6 @@ from openai import OpenAI
 from vk_photostylist.infer.prompts import build_system_prompt
 from vk_photostylist.infer.styles import Style, get_style_values
 
-
 DEFAULT_MODEL = "openrouter/free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
