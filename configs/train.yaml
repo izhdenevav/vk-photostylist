@@ -7,11 +7,17 @@ epochs: 1
 max_steps: -1
 batch_size: 2
 gradient_accumulation: 8
-learning_rate: 0.0002
+learning_rate: 0.00023
+weight_decay: 0.0
 
-lora_rank: 8
+lora_rank: 16
 lora_alpha: 16
-lora_dropout: 0.05
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
 
 hydra:
   job:
