@@ -115,17 +115,17 @@ class ONNXInferenceEngine(BaseInferenceEngine):
         image, orig_size, new_size, scale = self._preprocess_image(image)
         self._image_embedding = self._extract_image_embedding(image)
 
-        point_coords = [[c[0] * scale, c[1] * scale] for c in point_coords]
-        point_coords.append([0.0, 0.0])
-        point_labels.append(-1)
+        scaled_coords = [[c[0] * scale, c[1] * scale] for c in point_coords]
+        scaled_coords.append([0.0, 0.0])
+        padded_labels = [*point_labels, -1]
 
-        point_coords = np.array([point_coords], dtype=np.float32)
-        point_labels = np.array([point_labels], dtype=np.float32)
+        point_coords_arr = np.array([scaled_coords], dtype=np.float32)
+        point_labels_arr = np.array([padded_labels], dtype=np.float32)
 
         outputs = self._extract_decoder_embedding(
             image_emb=self._image_embedding,
-            point_coords=point_coords,
-            point_labels=point_labels,
+            point_coords=point_coords_arr,
+            point_labels=point_labels_arr,
             mask_input=np.zeros((1, 1, 256, 256), dtype=np.float32),
             has_mask_input=np.zeros((1), dtype=np.float32),
             orig_imgsz=np.array(orig_size, dtype=np.float32),

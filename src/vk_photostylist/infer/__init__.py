@@ -1,6 +1,11 @@
 from vk_photostylist.infer.styles import Style
 
-__all__ = ["ClassificationResult", "OpenRouterClassifier", "Style"]
+__all__ = [
+    "ClassificationResult",
+    "LocalStyleClassifier",
+    "OpenRouterClassifier",
+    "Style",
+]
 
 
 def __getattr__(name):
@@ -8,5 +13,10 @@ def __getattr__(name):
         from vk_photostylist.infer import openrouter_classifier
 
         return getattr(openrouter_classifier, name)
+
+    if name == "LocalStyleClassifier":
+        from vk_photostylist.infer import local_classifier
+
+        return local_classifier.LocalStyleClassifier
 
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
