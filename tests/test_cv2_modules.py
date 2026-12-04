@@ -214,8 +214,10 @@ def test_add_module():
 
 
 def test_inv_module():
-    img = np.array([[[0, 100, 255], [50, 150, 200]]], dtype=np.uint8)
-    mask = np.array([[255, 0]], dtype=np.uint8)
+    img = np.full((16, 16, 3), (0, 100, 255), dtype=np.uint8)
+    img[:, 8:] = (50, 150, 200)
+    mask = np.zeros((16, 16), dtype=np.uint8)
+    mask[:, :8] = 255
 
     inverter = Inv()
 
@@ -228,8 +230,8 @@ def test_inv_module():
     assert np.array_equal(double_inverted, img)
 
     masked = _to_ndarray(inverter(img, mask=mask))
-    assert np.array_equal(masked[0, 0], 255 - img[0, 0])
-    assert np.all(masked[0, 1] == 0)
+    assert np.array_equal(masked[:, :8], 255 - img[:, :8])
+    assert np.all(masked[:, 8:] == 0)
 
 
 @pytest.mark.parametrize("image_name", ["car.jpg", "cat.jpg"])
