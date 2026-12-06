@@ -1,213 +1,202 @@
-import functools
+import importlib
 import logging
-import os
-from pathlib import Path
+import time
 
 import cv2
 import numpy as np
 
-from vk_photostylist.cv2_modules import (
-    BackgroundBlur,
-    BackgroundRemove,
-    ColorConversion,
-    GaussianBlur,
-    Inv,
-)
+from vk_photostylist.infer.styles import Style
+from vk_photostylist.styles.base import BaseStyle
 
 logger = logging.getLogger(__name__)
 
 MAX_SIDE = 1280
 JPEG_QUALITY = 95
-BLUR_KERNEL_SIZE = 21
 
 
 class StyleError(Exception):
-    """Ошибка, текст которой можно показать пользователю"""
+    """Ошибка применения стиля."""
 
 
-def _to_ndarray(image: np.ndarray | cv2.UMat) -> np.ndarray:
-    return image.get() if isinstance(image, cv2.UMat) else image
+# значение стиля -> имя модуля -> имя класса
+STYLE_MODULES = {
+    "monochrome": ("monochrome", "Monochrome"),
+    "sepia": ("sepia", "Sepia"),
+    "contrast": ("contrast", "Contrast"),
+    "film_grain": ("film_grain", "FilmGrain"),
+    "vignette": ("vignette", "Vignette"),
+    "cool_tone": ("cool_tone", "CoolTone"),
+    "warm_tone": ("warm_tone", "WarmTone"),
+    "sharpen": ("sharpen", "Sharpen"),
+    "soft_focus": ("soft_focus", "SoftFocus"),
+    "pixelate": ("pixelate", "Pixelate"),
+}
+
+
+def _to_ndarray(image) -> np.ndarray:
+    if isinstance(image, np.ndarray):
+        return image
+
+    return np.asarray(image)
 
 
 def _ensure_bgr(image: np.ndarray) -> np.ndarray:
     if image.ndim == 2:
         return cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-    return image
+
+    if image.ndim == 3 and image.shape[2] == 4:
+        return cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
+
+    if image.ndim == 3 and image.shape[2] == 3:
+        return image
+
+    raise StyleError(f"Неподдерживаемый формат изображения: shape={image.shape}")
 
 
 def _limit_size(image: np.ndarray) -> np.ndarray:
-    h, w = image.shape[:2]
-    scale = MAX_SIDE / max(h, w)
-    if scale >= 1:
+    height, width = image.shape[:2]
+    max_dimension = max(height, width)
+
+    if max_dimension <= MAX_SIDE:
         return image
+
+    scale = MAX_SIDE / max_dimension
+
+    new_width = int(width * scale)
+    new_height = int(height * scale)
+
     return cv2.resize(
-        image, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA
+        image,
+        (new_width, new_height),
+        interpolation=cv2.INTER_AREA,
     )
 
 
-_color = ColorConversion()
-_inv = Inv()
-_blur = GaussianBlur(BLUR_KERNEL_SIZE)
+def _load_style(style: str) -> BaseStyle:
+    if style not in STYLE_MODULES:
+        raise StyleError(f"Неизвестный стиль: {style}")
 
+    module_name, class_name = STYLE_MODULES[style]
 
-def _sam_config() -> tuple[Path, Path, str]:
-    encoder = Path(
-        os.getenv(
-            "SAM_ENCODER_PATH", "models/mobilesam_int8/mobile_sam.encoder.quant.onnx"
+    full_module_name = f"vk_photostylist.styles.{module_name}"
+
+    logger.info(
+        "[IMPORT] Загружаем модуль %s, класс %s",
+        full_module_name,
+        class_name,
+    )
+
+    try:
+        module = importlib.import_module(full_module_name)
+
+        style_class = getattr(module, class_name, None)
+
+        if style_class is None:
+            raise StyleError(f"В модуле {module_name} отсутствует класс {class_name}")
+
+        if not isinstance(style_class, type):
+            raise StyleError(f"{class_name} должен быть классом")
+
+        if not issubclass(style_class, BaseStyle):
+            raise StyleError(f"{class_name} должен наследоваться от BaseStyle")
+
+        style_instance = style_class()
+
+        if not callable(style_instance):
+            raise StyleError(f"Экземпляр {class_name} не поддерживает вызов")
+
+        logger.info("[IMPORT SUCCESS] Стиль %s загружен", style)
+
+        return style_instance
+
+    except Exception:
+        logger.exception(
+            "[IMPORT ERROR] Не удалось загрузить стиль: %s",
+            style,
         )
-    )
-    decoder = Path(
-        os.getenv(
-            "SAM_DECODER_PATH",
-            "models/mobilesam_int8/sam_vit_h_4b8939.decoder.quant.onnx",
-        )
-    )
-    backend = os.getenv("SAM_BACKEND", "ONNX")
-
-    for path in (encoder, decoder):
-        if not path.exists():
-            raise FileNotFoundError(f"Не найдена модель SAM: {path.resolve()}")
-    return encoder, decoder, backend
-
-
-@functools.cache
-def _bg_blur_module() -> BackgroundBlur:
-    """Создаётся при первом запросе размытия фона, а не при старте бота."""
-    encoder, decoder, backend = _sam_config()
-    logger.info("Загружаю SAM для bg_blur")
-    return BackgroundBlur(encoder, decoder, backend, kernel_size=BLUR_KERNEL_SIZE)
-
-
-@functools.cache
-def _bg_remove_module() -> BackgroundRemove:
-    encoder, decoder, backend = _sam_config()
-    logger.info("Загружаю SAM для bg_remove")
-    return BackgroundRemove(encoder, decoder, backend)
-
-
-def monochrome(image: np.ndarray) -> np.ndarray:
-    gray = _to_ndarray(_color(image, "BGR", "GRAY"))
-    return _to_ndarray(_color(gray, "GRAY", "BGR"))
-
-
-def negative(image: np.ndarray) -> np.ndarray:
-    return _to_ndarray(_inv(image))
-
-
-def blur(image: np.ndarray) -> np.ndarray:
-    return _to_ndarray(_blur(image))
-
-
-def bg_blur(image: np.ndarray) -> np.ndarray:
-    return _to_ndarray(_bg_blur_module()(image))
-
-
-def bg_remove(image: np.ndarray) -> np.ndarray:
-    return _to_ndarray(_bg_remove_module()(image))
-
-
-def sepia(image: np.ndarray) -> np.ndarray:
-    kernel = np.array(
-        [
-            [0.272, 0.534, 0.131],
-            [0.349, 0.686, 0.168],
-            [0.393, 0.769, 0.189],
-        ]
-    )
-    return cv2.transform(image, kernel)
-
-
-def contrast(image: np.ndarray) -> np.ndarray:
-    return cv2.convertScaleAbs(image, alpha=1.5, beta=0)
-
-
-def film_grain(image: np.ndarray) -> np.ndarray:
-    noise = np.random.normal(0, 15, image.shape).astype(np.int16)
-    return np.clip(image.astype(np.int16) + noise, 0, 255).astype(np.uint8)
-
-
-def vignette(image: np.ndarray) -> np.ndarray:
-    h, w = image.shape[:2]
-    kernel_x = cv2.getGaussianKernel(w, w / 2)
-    kernel_y = cv2.getGaussianKernel(h, h / 2)
-    mask = kernel_y @ kernel_x.T
-    mask = mask / mask.max()
-    mask = 0.4 + 0.6 * mask
-    return np.clip(image.astype(np.float32) * mask[:, :, None], 0, 255).astype(np.uint8)
-
-
-def cool_tone(image: np.ndarray) -> np.ndarray:
-    result = image.astype(np.float32)
-    result[:, :, 0] *= 1.15
-    result[:, :, 2] *= 0.9
-    return np.clip(result, 0, 255).astype(np.uint8)
-
-
-def warm_tone(image: np.ndarray) -> np.ndarray:
-    result = image.astype(np.float32)
-    result[:, :, 0] *= 0.9
-    result[:, :, 2] *= 1.15
-    return np.clip(result, 0, 255).astype(np.uint8)
-
-
-def sharpen(image: np.ndarray) -> np.ndarray:
-    kernel = np.array(
-        [
-            [0, -1, 0],
-            [-1, 5, -1],
-            [0, -1, 0],
-        ]
-    )
-    return cv2.filter2D(image, -1, kernel)
-
-
-def soft_focus(image: np.ndarray) -> np.ndarray:
-    blurred = cv2.GaussianBlur(image, (0, 0), 5)
-    return cv2.addWeighted(image, 0.65, blurred, 0.35, 0)
-
-
-def pixelate(image: np.ndarray) -> np.ndarray:
-    h, w = image.shape[:2]
-    small = cv2.resize(image, (max(1, w // 20), max(1, h // 20)))
-    return cv2.resize(small, (w, h), interpolation=cv2.INTER_NEAREST)
-
-
-STYLES = {
-    "monochrome": monochrome,
-    "sepia": sepia,
-    "contrast": contrast,
-    "film_grain": film_grain,
-    "vignette": vignette,
-    "cool_tone": cool_tone,
-    "warm_tone": warm_tone,
-    "sharpen": sharpen,
-    "soft_focus": soft_focus,
-    "pixelate": pixelate,
-}
+        raise
 
 
 def apply_style(image: bytes, style: str) -> bytes:
-    if style == "default":
-        raise StyleError("Не удалось определить подходящий стиль обработки")
+    started_at = time.perf_counter()
 
-    if style not in STYLES:
-        raise StyleError(f"Неизвестный стиль: {style}")
+    logger.info("[START] Применение стиля: %s", style)
 
-    array = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
+    try:
+        if isinstance(style, Style):
+            style = style.value
 
-    if array is None:
-        raise StyleError("Не удалось прочитать изображение")
+        if style == "default":
+            logger.info("[DEFAULT] Возвращаем исходное изображение")
+            return image
 
-    array = _limit_size(array)
-    result = _ensure_bgr(_to_ndarray(STYLES[style](array)))
+        if not isinstance(image, bytes):
+            raise StyleError(f"Ожидались bytes изображения, получено: {type(image)}")
 
-    ok, encoded = cv2.imencode(
-        ".jpg",
-        result,
-        [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY],
-    )
+        logger.info("[DECODE] Декодируем изображение")
 
-    if not ok:
-        raise RuntimeError("Не удалось закодировать результат в JPEG")
+        image_array = np.frombuffer(image, dtype=np.uint8)
+        decoded = cv2.imdecode(image_array, cv2.IMREAD_UNCHANGED)
 
-    return encoded.tobytes()
+        if decoded is None:
+            raise StyleError("Не удалось декодировать изображение")
+
+        decoded = _ensure_bgr(decoded)
+        decoded = _limit_size(decoded)
+
+        logger.info(
+            "[DECODE SUCCESS] Размер изображения: %s",
+            decoded.shape,
+        )
+
+        style_instance = _load_style(style)
+
+        logger.info("[PROCESS] Вызываем стиль %s", style)
+
+        processed = style_instance(decoded)
+
+        if processed is None:
+            raise StyleError(f"Стиль {style} вернул None")
+
+        processed = _to_ndarray(processed)
+        processed = _ensure_bgr(processed)
+
+        if processed.dtype != np.uint8:
+            processed = np.clip(processed, 0, 255).astype(np.uint8)
+
+        logger.info(
+            "[PROCESS SUCCESS] Результат: shape=%s, dtype=%s",
+            processed.shape,
+            processed.dtype,
+        )
+
+        logger.info("[ENCODE] Кодируем JPEG")
+
+        success, encoded = cv2.imencode(
+            ".jpg",
+            processed,
+            [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY],
+        )
+
+        if not success:
+            raise StyleError("Не удалось закодировать результат в JPEG")
+
+        result = encoded.tobytes()
+
+        logger.info(
+            "[SUCCESS] Стиль %s применён. Размер результата: %d байт",
+            style,
+            len(result),
+        )
+
+        return result
+
+    except Exception:
+        logger.exception("[ERROR] Ошибка применения стиля %s", style)
+        raise
+
+    finally:
+        logger.info(
+            "[FINISH] Время обработки: %.3f сек.",
+            time.perf_counter() - started_at,
+        )

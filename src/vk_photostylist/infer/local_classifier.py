@@ -40,7 +40,7 @@ class LocalStyleClassifier:
             base_model = AutoModelForCausalLM.from_pretrained(
                 base_model_name,
                 dtype=dtype,
-                attn_implementation="sdpa",
+                attn_implementation="eager",
             )
             peft_model = PeftModel.from_pretrained(base_model, str(model_path))
             self.model = peft_model.merge_and_unload() if merge_adapter else peft_model

@@ -1,4 +1,3 @@
-import io
 import logging
 import os
 import time
@@ -7,16 +6,13 @@ import requests
 import vk_api
 from dotenv import load_dotenv
 from vk_api.bot_longpoll import VkBotEventType, VkBotLongPoll
-from vk_api.upload import VkUpload
 from vk_api.utils import get_random_id
 
 from vk_photostylist.infer.local_classifier import LocalStyleClassifier
 from vk_photostylist.serving.styles import apply_style
 
-# Сначала загружаем окружение
 load_dotenv()
 
-# Настраиваем логирование
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -74,10 +70,8 @@ classifier = LocalStyleClassifier()
 
 def choose_max_size_url_photo(data: dict) -> str:
     sizes = data.get("sizes", [])
-
     if not sizes:
         return None
-
     max_size = max(sizes, key=lambda s: s.get("width", 0) * s.get("height", 0))
     return max_size.get("url", None)
 
@@ -111,29 +105,88 @@ def process_image(image: bytes, user_text: str) -> tuple[bytes, str]:
     return processed_image, style
 
 
-def send_reply(
-    vk_session: vk_api.VkApi,
-    user_id: int,
-    text: str,
-    images: list[bytes] | None = None,
-) -> None:
+def send_reply(vk_session, user_id, message, images=None):
+    logger.info("[VK SEND] Отправляем ответ user_id=%s", user_id)
+
     vk = vk_session.get_api()
-
     attachments = []
-    if images:
-        upload = VkUpload(vk_session)
-        for i, data in enumerate(images):
-            buf = io.BytesIO(data)
-            buf.name = f"photo_{i}.jpg"
-            photo = upload.photo_messages(photos=buf)[0]
-            attachments.append(f"photo{photo['owner_id']}_{photo['id']}")
 
-    vk.messages.send(
-        user_id=user_id,
-        message=text,
-        attachment=",".join(attachments) if attachments else None,
-        random_id=get_random_id(),
-    )
+    for i, image_bytes in enumerate(images or []):
+        logger.info(
+            "[VK UPLOAD] Фото %d, размер=%d байт",
+            i + 1,
+            len(image_bytes),
+        )
+
+        upload_info = vk.photos.getMessagesUploadServer(peer_id=user_id)
+
+        upload_url = upload_info["upload_url"]
+
+        logger.info("[VK UPLOAD] Получен upload_url")
+
+        response = requests.post(
+            upload_url,
+            files={
+                "photo": (
+                    f"photo_{i}.jpg",
+                    image_bytes,
+                    "image/jpeg",
+                )
+            },
+            timeout=(15, 60),
+        )
+
+        logger.info(
+            "[VK UPLOAD RESPONSE] status=%s, content_type=%s, body=%s",
+            response.status_code,
+            response.headers.get("Content-Type"),
+            response.text[:1000],
+        )
+
+        response.raise_for_status()
+
+        try:
+            upload_data = response.json()
+        except ValueError:
+            raise RuntimeError(
+                "Сервер загрузки VK вернул не JSON. "
+                f"HTTP {response.status_code}; "
+                f"ответ: {response.text[:1000]}"
+            )
+
+        if not upload_data.get("photo"):
+            raise RuntimeError(f"VK не вернул поле photo: {upload_data}")
+
+        saved_photos = vk.photos.saveMessagesPhoto(**upload_data)
+
+        if not saved_photos:
+            raise RuntimeError("VK не вернул сохранённую фотографию")
+
+        photo = saved_photos[0]
+
+        attachment = f"photo{photo['owner_id']}_{photo['id']}"
+
+        attachments.append(attachment)
+
+        logger.info(
+            "[VK UPLOAD SUCCESS] attachment=%s",
+            attachment,
+        )
+
+    send_params = {
+        "user_id": user_id,
+        "message": message,
+        "random_id": get_random_id(),
+    }
+
+    if attachments:
+        send_params["attachment"] = ",".join(attachments)
+
+    result = vk.messages.send(**send_params)
+
+    logger.info("[VK SEND SUCCESS] Ответ VK: %s", result)
+
+    return result
 
 
 def handle_message(vk_session, message):
