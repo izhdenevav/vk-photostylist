@@ -40,7 +40,7 @@ class LocalStyleClassifier:
             base_model = AutoModelForCausalLM.from_pretrained(
                 base_model_name,
                 dtype=dtype,
-                attn_implementation="sdpa",
+                attn_implementation="eager",
             )
             peft_model = PeftModel.from_pretrained(base_model, str(model_path))
             self.model = peft_model.merge_and_unload() if merge_adapter else peft_model
@@ -49,7 +49,8 @@ class LocalStyleClassifier:
             self.model = AutoModelForCausalLM.from_pretrained(
                 str(model_path),
                 dtype=dtype,
-                attn_implementation="sdpa",
+                # attn_implementation="sdpa",
+                attn_implementation="eager",
             )
 
         self.model.to(self.device)
@@ -78,6 +79,7 @@ class LocalStyleClassifier:
             do_sample=False,
             num_beams=1,
             max_new_tokens=50,
+            use_cache=True,
             pad_token_id=self.tokenizer.pad_token_id,
         )
 
