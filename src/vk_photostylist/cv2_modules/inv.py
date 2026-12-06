@@ -14,6 +14,7 @@ class Inv(BaseModule):
         mask: np.ndarray | cv2.UMat | None = None,
     ):
         src = super().__call__(src)
-        mask = super().__call__(mask)
+        if mask is not None:
+            mask = super().__call__(mask)
 
         return cv2.bitwise_not(src, mask=mask)

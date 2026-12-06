@@ -21,7 +21,6 @@ from transformers import (
 from vk_photostylist.infer.prompts import build_system_prompt
 from vk_photostylist.infer.styles import get_style_values
 
-
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -119,17 +118,18 @@ def main(cfg: DictConfig):
 
     model = AutoModelForCausalLM.from_pretrained(
         cfg.model,
-        torch_dtype=torch.bfloat16,
+        dtype=torch.bfloat16,
         attn_implementation="sdpa",
     )
     model.config.use_cache = False
 
+    target_modules = list(cfg.get("lora_target_modules", ["q_proj", "v_proj"]))
     adapter_config = LoraConfig(
         task_type=TaskType.CAUSAL_LM,
         r=cfg.lora_rank,
         lora_alpha=cfg.lora_alpha,
         lora_dropout=cfg.lora_dropout,
-        target_modules=["q_proj", "v_proj"],
+        target_modules=target_modules,
         bias="none",
     )
     model = get_peft_model(model, adapter_config)
@@ -151,6 +151,7 @@ def main(cfg: DictConfig):
         per_device_eval_batch_size=cfg.batch_size,
         gradient_accumulation_steps=cfg.gradient_accumulation,
         learning_rate=cfg.learning_rate,
+        weight_decay=float(cfg.get("weight_decay", 0.0)),
         warmup_steps=1 if short_run else 10,
         lr_scheduler_type="cosine",
         bf16=True,
@@ -172,7 +173,7 @@ def main(cfg: DictConfig):
         data_collator=collator,
     )
 
-    mlflow.set_tracking_uri((ROOT / "mlruns").as_uri())
+    mlflow.set_tracking_uri(f"sqlite:///{(ROOT / 'mlflow.db').resolve()}")
     mlflow.set_experiment("vk-photostylist")
     with mlflow.start_run(run_name=output.name):
         mlflow.log_params({key: str(value) for key, value in cfg.items()})
@@ -180,7 +181,9 @@ def main(cfg: DictConfig):
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
         mlflow.set_tag("git_commit", commit)
-        mlflow.set_tag("data_sha256", hashlib.sha256(data_path.read_bytes()).hexdigest())
+        mlflow.set_tag(
+            "data_sha256", hashlib.sha256(data_path.read_bytes()).hexdigest()
+        )
         mlflow.log_artifact(str(split_path))
         mlflow.log_artifact(str(prompt_path))
 
