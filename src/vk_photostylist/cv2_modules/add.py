@@ -16,6 +16,7 @@ class Add(BaseModule):
     ):
         image1 = super().__call__(image1)
         image2 = super().__call__(image2)
-        mask = super().__call__(mask)
+        if mask is not None:
+            mask = super().__call__(mask)
 
         return cv2.add(image1, image2, mask=mask)

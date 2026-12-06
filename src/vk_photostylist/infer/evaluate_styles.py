@@ -9,7 +9,6 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from vk_photostylist.infer.styles import get_style_values
 
-
 ROOT = Path(__file__).resolve().parents[3]
 RUN_DIR = ROOT / "artifacts" / "qwen2.5-1.5b"
 ADAPTER_DIR = RUN_DIR / "adapter"
@@ -155,7 +154,9 @@ def main():
             target.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     print()
-    print(f"{'Model':<8} {'Correct':>10} {'Accuracy':>10} {'Macro F1':>10} {'Valid JSON':>12}")
+    print(
+        f"{'Model':<8} {'Correct':>10} {'Accuracy':>10} {'Macro F1':>10} {'Valid JSON':>12}"
+    )
     for name, values in metrics.items():
         correct = f"{values['correct']}/{values['total']}"
         print(

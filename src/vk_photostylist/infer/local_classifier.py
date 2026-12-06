@@ -13,26 +13,46 @@ DEFAULT_ADAPTER_DIR = ROOT / "models" / "qwen2.5-1.5b-styles-lora"
 
 
 class LocalStyleClassifier:
-    def __init__(self, adapter_dir: str | Path = DEFAULT_ADAPTER_DIR) -> None:
-        adapter_dir = Path(adapter_dir).resolve()
-        adapter_config = PeftConfig.from_pretrained(str(adapter_dir))
-        model_name = adapter_config.base_model_name_or_path
+    def __init__(
+        self,
+        model_dir: str | Path = DEFAULT_ADAPTER_DIR,
+        merge_adapter: bool = False,
+        device: str | None = None,
+    ) -> None:
+        model_path = Path(model_dir).resolve()
+        is_adapter = (model_path / "adapter_config.json").is_file()
 
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if device is not None:
+            self.device = torch.device(device)
+        else:
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
         dtype = torch.float32
         if self.device.type == "cuda":
             dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
 
         self.system_prompt = build_system_prompt()
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
 
-        base_model = AutoModelForCausalLM.from_pretrained(
-            model_name,
-            dtype=dtype,
-            # attn_implementation="sdpa",
-            attn_implementation="eager",
-        )
-        self.model = PeftModel.from_pretrained(base_model, str(adapter_dir))
+        if is_adapter:
+            adapter_config = PeftConfig.from_pretrained(str(model_path))
+            base_model_name = adapter_config.base_model_name_or_path
+            self.tokenizer = AutoTokenizer.from_pretrained(base_model_name)
+            base_model = AutoModelForCausalLM.from_pretrained(
+                base_model_name,
+                dtype=dtype,
+                attn_implementation="sdpa",
+            )
+            peft_model = PeftModel.from_pretrained(base_model, str(model_path))
+            self.model = peft_model.merge_and_unload() if merge_adapter else peft_model
+        else:
+            self.tokenizer = AutoTokenizer.from_pretrained(str(model_path))
+            self.model = AutoModelForCausalLM.from_pretrained(
+                str(model_path),
+                dtype=dtype,
+                # attn_implementation="sdpa",
+                attn_implementation="eager",
+            )
+
         self.model.to(self.device)
         self.model.eval()
 
