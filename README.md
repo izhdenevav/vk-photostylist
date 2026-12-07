@@ -95,22 +95,20 @@ _Агапова Александра, Ижденева Влада, Максим�
 Проект использует Python `3.13` и менеджер окружений `uv`.
 
 ```bash
-# 1. Клонировать репозиторий
 git clone https://github.com/izhdenevav/vk-photostylist.git
 cd vk-photostylist
 
-# 2. Создать виртуальное окружение и установить зависимости (CPU)
+# Установка зависимостей (CPU)
 uv sync --frozen --group dev
 
-# (Опционально) для обучения и GPU-инференса с CUDA 13.0:
+# Для обучения и GPU-инференса с CUDA 13.0
 uv sync --frozen --group dev --extra torch-cu130
 
-# 3. Активировать окружение и установить pre-commit хуки
 source .venv/bin/activate
 pre-commit install
 pre-commit run --all-files
 
-# 4. Загрузить датасет и веса адаптера через DVC (или скачать из открытых источников)
+# Загрузка датасета и весов адаптера через DVC
 vk-photostylist download
 ```
 
@@ -126,29 +124,20 @@ GROUP_ID=<id_сообщества_ВК>
 Все гиперпараметры вынесены в иерархические конфиги Hydra в директории `configs/` (`config.yaml` + группы `data/`, `model/`, `train/`, `logging/`, `serving/`). Логирование метрик, гиперпараметров, хеша данных и `git_commit` ведётся в MLflow (по умолчанию `http://127.0.0.1:8080`, задаётся в `configs/logging/mlflow.yaml`). Графики обучения и сводка экспериментов сохраняются в директорию `plots/`.
 
 ```bash
-# 1. Поднять локальный MLflow-сервер (в отдельном терминале)
+# Локальный MLflow-сервер (в отдельном терминале)
 mlflow server --host 127.0.0.1 --port 8080
 
-# 2. Запустить обучение LoRA (данные подтягиваются автоматически через DVC)
+# Запуск обучения LoRA (данные подтягиваются через DVC)
 vk-photostylist train
 
-# Пример переопределения параметров Hydra через CLI:
+# Переопределение параметров Hydra через CLI
 vk-photostylist train train.epochs=1 train.learning_rate=0.00023 model.lora_rank=16
 
-# 3. (Опционально) Подбор гиперпараметров с помощью Optuna (TPE + MedianPruner)
+# Подбор гиперпараметров через Optuna
 vk-photostylist tune --n_trials=6 --max_steps=50 --eval_steps=25
 ```
 
-### Результаты экспериментов
-
-| Модель                                         | OOD-бенчмарк (55 живых запросов)            | Тестовый сплит (802 примера)   |
-| ---------------------------------------------- | ------------------------------------------- | ------------------------------ |
-| Base `Qwen/Qwen2.5-1.5B-Instruct`              | 65.45% (Macro F1 `0.6379`, JSON `94.55%`)   | —                              |
-| LoRA v1 (исходный датасет)                     | 74.55% (Macro F1 `0.7564`, JSON `100%`)     | 95.64% (Macro F1 `0.9627`)     |
-| LoRA v2 (расширенный датасет, 5 343 примера)   | 87.27% (Macro F1 `0.8696`, JSON `100%`)     | 96.88% (Macro F1 `0.9719`)     |
-| **LoRA v3 (расширенный датасет + Optuna HPO)** | **90.91% (Macro F1 `0.9070`, JSON `100%`)** | **98.00% (Macro F1 `0.9830`)** |
-
-Графики кривой обучения, динамики LR/градиентов, сравнения метрик и задержек доступны в `plots/`:
+Графики обучения, динамики LR/градиентов и метрик сохраняются в директорию `plots/`:
 
 - `plots/train_loss_curve.png`
 - `plots/lr_and_grad_norm.png`
@@ -220,20 +209,20 @@ vk-photostylist infer \
 
 Формат выходных данных:
 
-- Словарь `{"style": "<код_стиля>"}` (один из 11 кодов `Style`), а при переданном `image_path` — также `output_path` с обработанным JPEG-изображением.
+- Словарь `{"style": "<код_стиля>"}` (один из 11 кодов `Style`), а при переданном `image_path` - также `output_path` с обработанным JPEG-изображением.
 
 ### 2. Triton Inference Server (Docker)
 
 Конфигурация модели и Python-бэкенд лежат в `triton/model_repository/style_classifier/` (`config.pbtxt`, `1/model.py`).
 
 ```bash
-# 1. Собрать и поднять Triton Inference Server (HTTP :8000, gRPC :8001, Metrics :8002)
+# Запуск Triton Inference Server (HTTP :8000, gRPC :8001, Metrics :8002)
 docker compose -f triton/docker-compose.yml up --build
 
-# 2. Проверить готовность сервера
+# Проверка готовности сервера
 curl -i http://127.0.0.1:8000/v2/health/ready
 
-# 3. Отправить запрос через встроенный лёгкий HTTP-клиент
+# Запрос через HTTP-клиент
 vk-photostylist infer_triton --text="добавь виньетку по краям"
 ```
 

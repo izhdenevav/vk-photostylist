@@ -159,7 +159,6 @@ def run_export(
     report_path = merged_dir / "benchmark.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
-    print("\n=== LATENCY BENCHMARK (PEFT vs MERGED) ===", flush=True)
     print(json.dumps(report, indent=2), flush=True)
     if not exact_match:
         raise RuntimeError("Merged model predictions differ from PEFT model!")

@@ -232,7 +232,6 @@ def run_study(
     report_path = output_dir / "best_params.json"
     report_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    print("\n=== OPTUNA STUDY COMPLETE ===", flush=True)
     print(f"Best trial: #{best.number}, eval_loss={best.value:.6f}", flush=True)
     print(f"Best params: {json.dumps(best_params, indent=2)}", flush=True)
     print(f"Report: {report_path}", flush=True)

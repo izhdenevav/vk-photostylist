@@ -20,7 +20,9 @@ def save_training_curves(
     plots_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
 
-    train_entries = [entry for entry in log_history if "loss" in entry and "step" in entry]
+    train_entries = [
+        entry for entry in log_history if "loss" in entry and "step" in entry
+    ]
     if not train_entries:
         return saved
 
@@ -29,11 +31,17 @@ def save_training_curves(
     grad_norms = [entry.get("grad_norm", 0.0) for entry in train_entries]
     learning_rates = [entry.get("learning_rate", 0.0) for entry in train_entries]
 
-    # 1. Training loss curve
     plt = _get_pyplot()
     loss_path = plots_dir / "train_loss_curve.png"
     fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
-    ax.plot(steps, losses, marker="o", linewidth=2, markersize=4, label=f"{run_label} train loss")
+    ax.plot(
+        steps,
+        losses,
+        marker="o",
+        linewidth=2,
+        markersize=4,
+        label=f"{run_label} train loss",
+    )
     eval_entries = [entry for entry in log_history if "eval_loss" in entry]
     if eval_entries:
         eval_steps = [entry["step"] for entry in eval_entries]
@@ -56,7 +64,6 @@ def save_training_curves(
     plt.close(fig)
     saved.append(loss_path)
 
-    # 2. Learning rate & gradient norm dynamics
     dynamics_path = plots_dir / "lr_and_grad_norm.png"
     fig, (ax_lr, ax_gn) = plt.subplots(1, 2, figsize=(10, 4), dpi=150)
     ax_lr.plot(steps, learning_rates, color="#1f77b4", linewidth=2)
@@ -91,17 +98,27 @@ def save_metrics_comparison(metrics: dict, plots_dir: Path) -> Path:
         ("v3_ood", "LoRA v3\n(+ Optuna HPO)"),
     ]
     labels = [label for key, label in ood_keys if key in metrics]
-    accuracies = [metrics[key]["accuracy"] * 100 for key, _ in ood_keys if key in metrics]
-    macro_f1s = [metrics[key]["macro_f1"] * 100 for key, _ in ood_keys if key in metrics]
-    valid_jsons = [metrics[key]["valid_json_rate"] * 100 for key, _ in ood_keys if key in metrics]
+    accuracies = [
+        metrics[key]["accuracy"] * 100 for key, _ in ood_keys if key in metrics
+    ]
+    macro_f1s = [
+        metrics[key]["macro_f1"] * 100 for key, _ in ood_keys if key in metrics
+    ]
+    valid_jsons = [
+        metrics[key]["valid_json_rate"] * 100 for key, _ in ood_keys if key in metrics
+    ]
 
     positions = np.arange(len(labels))
     bar_width = 0.25
 
     fig, ax = plt.subplots(figsize=(9, 4.8), dpi=150)
-    bars_acc = ax.bar(positions - bar_width, accuracies, bar_width, label="Accuracy (%)")
+    bars_acc = ax.bar(
+        positions - bar_width, accuracies, bar_width, label="Accuracy (%)"
+    )
     bars_f1 = ax.bar(positions, macro_f1s, bar_width, label="Macro F1 (%)")
-    bars_json = ax.bar(positions + bar_width, valid_jsons, bar_width, label="Valid JSON (%)")
+    bars_json = ax.bar(
+        positions + bar_width, valid_jsons, bar_width, label="Valid JSON (%)"
+    )
 
     for group in (bars_acc, bars_f1, bars_json):
         for bar in group:
@@ -144,7 +161,9 @@ def save_latency_benchmark(benchmark: dict, plots_dir: Path) -> Path:
     bar_width = 0.34
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
-    bars_peft = ax.bar(positions - bar_width / 2, peft_values, bar_width, label="PEFT LoRA")
+    bars_peft = ax.bar(
+        positions - bar_width / 2, peft_values, bar_width, label="PEFT LoRA"
+    )
     bars_merged = ax.bar(
         positions + bar_width / 2,
         merged_values,
@@ -183,12 +202,18 @@ def generate_project_plots(root: Path) -> list[Path]:
     plots_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
 
-    state_path = root / "artifacts" / "qwen2.5-1.5b-v3" / "checkpoints" / "trainer_state.json"
+    state_path = (
+        root / "artifacts" / "qwen2.5-1.5b-v3" / "checkpoints" / "trainer_state.json"
+    )
     if state_path.is_file():
         state = json.loads(state_path.read_text(encoding="utf-8"))
-        saved.extend(save_training_curves(state.get("log_history", []), plots_dir, "LoRA v3"))
+        saved.extend(
+            save_training_curves(state.get("log_history", []), plots_dir, "LoRA v3")
+        )
 
-    metrics_path = root / "artifacts" / "qwen2.5-1.5b-v3" / "test_results" / "metrics.json"
+    metrics_path = (
+        root / "artifacts" / "qwen2.5-1.5b-v3" / "test_results" / "metrics.json"
+    )
     metrics_data = {}
     if metrics_path.is_file():
         metrics_data = json.loads(metrics_path.read_text(encoding="utf-8"))
@@ -202,7 +227,9 @@ def generate_project_plots(root: Path) -> list[Path]:
 
     optuna_path = root / "artifacts" / "optuna" / "best_params.json"
     optuna_data = (
-        json.loads(optuna_path.read_text(encoding="utf-8")) if optuna_path.is_file() else {}
+        json.loads(optuna_path.read_text(encoding="utf-8"))
+        if optuna_path.is_file()
+        else {}
     )
 
     summary = {
@@ -212,6 +239,8 @@ def generate_project_plots(root: Path) -> list[Path]:
         "optuna_best_eval_loss": optuna_data.get("best_eval_loss"),
     }
     summary_path = plots_dir / "experiment_summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    summary_path.write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     saved.append(summary_path)
     return saved
