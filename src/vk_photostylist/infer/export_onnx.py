@@ -12,7 +12,6 @@ from vk_photostylist.infer.export_merged import DEFAULT_MERGED_DIR, export_merge
 from vk_photostylist.infer.local_classifier import DEFAULT_ADAPTER_DIR
 from vk_photostylist.infer.prompts import build_system_prompt
 
-
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ONNX_DIR = ROOT / "artifacts" / "onnx"
 
@@ -47,7 +46,9 @@ def export_to_onnx(
 ) -> dict:
     merged_path = Path(merged_dir).resolve()
     if not (merged_path / "config.json").is_file():
-        merged_path = export_merged_model(adapter_dir=adapter_dir, output_dir=merged_path)
+        merged_path = export_merged_model(
+            adapter_dir=adapter_dir, output_dir=merged_path
+        )
 
     output_path = Path(output_dir).resolve()
     output_path.mkdir(parents=True, exist_ok=True)

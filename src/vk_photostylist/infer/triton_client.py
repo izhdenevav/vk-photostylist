@@ -2,7 +2,6 @@ import requests
 
 from vk_photostylist.infer.styles import Style
 
-
 DEFAULT_TRITON_URL = "http://127.0.0.1:8000"
 DEFAULT_MODEL_NAME = "style_classifier"
 

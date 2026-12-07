@@ -23,7 +23,9 @@ class TritonPythonModel:
             styles = []
             for item in raw_batch.reshape(-1):
                 text = (
-                    item.decode("utf-8") if isinstance(item, (bytes, bytearray)) else str(item)
+                    item.decode("utf-8")
+                    if isinstance(item, (bytes, bytearray))
+                    else str(item)
                 )
                 styles.append(self.classifier.classify(text).value.encode("utf-8"))
 

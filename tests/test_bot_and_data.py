@@ -34,7 +34,9 @@ def test_vk_bot_handle_message_without_text():
         "attachments": [
             {
                 "type": "photo",
-                "photo": {"sizes": [{"width": 100, "height": 100, "url": "http://x/1.jpg"}]},
+                "photo": {
+                    "sizes": [{"width": 100, "height": 100, "url": "http://x/1.jpg"}]
+                },
             }
         ],
     }
@@ -57,7 +59,9 @@ def test_vk_bot_handle_message_default_style_shows_hint():
         "attachments": [
             {
                 "type": "photo",
-                "photo": {"sizes": [{"width": 100, "height": 100, "url": "http://x/1.jpg"}]},
+                "photo": {
+                    "sizes": [{"width": 100, "height": 100, "url": "http://x/1.jpg"}]
+                },
             }
         ],
     }

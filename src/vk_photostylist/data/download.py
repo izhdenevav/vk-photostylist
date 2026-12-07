@@ -1,13 +1,12 @@
 import json
 import logging
-from pathlib import Path
 import re
+from pathlib import Path
 
-from dvc.repo import Repo
 import requests
+from dvc.repo import Repo
 
 from vk_photostylist.infer.styles import Style
-
 
 logger = logging.getLogger(__name__)
 
@@ -17,10 +16,21 @@ HF_DATASETS_API_URL = "https://datasets-server.huggingface.co/rows"
 HF_DATASET_NAME = "taesiri/PhotoshopRequests"
 
 KEYWORD_STYLE_RULES: list[tuple[Style, tuple[str, ...]]] = [
-    (Style.MONOCHROME, (r"\bblack\s*(and|&)\s*white\b", r"\bb&w\b", r"\bmonochrome\b", r"\bgrayscale\b")),
+    (
+        Style.MONOCHROME,
+        (
+            r"\bblack\s*(and|&)\s*white\b",
+            r"\bb&w\b",
+            r"\bmonochrome\b",
+            r"\bgrayscale\b",
+        ),
+    ),
     (Style.SEPIA, (r"\bsepia\b", r"\bvintage\s+brown\b", r"\bantique\b")),
     (Style.CONTRAST, (r"\bcontrast\b", r"\bmore\s+vibrant\b", r"\bpunchier\b")),
-    (Style.FILM_GRAIN, (r"\bfilm\s*grain\b", r"\b35mm\b", r"\banalog\b", r"\bgrainy\b")),
+    (
+        Style.FILM_GRAIN,
+        (r"\bfilm\s*grain\b", r"\b35mm\b", r"\banalog\b", r"\bgrainy\b"),
+    ),
     (Style.VIGNETTE, (r"\bvignette\b", r"\bdarken\s+(the\s+)?(edges|corners)\b")),
     (Style.COOL_TONE, (r"\bcool(er)?\s+tone\b", r"\bblue\s+tint\b", r"\bcolder\b")),
     (Style.WARM_TONE, (r"\bwarm(er)?\s+tone\b", r"\bgolden\s+hour\b", r"\bwarmer\b")),
@@ -104,7 +114,9 @@ def download_data(
             break
 
     if not rows:
-        raise RuntimeError(f"Failed to download non-empty dataset from {HF_DATASET_NAME}")
+        raise RuntimeError(
+            f"Failed to download non-empty dataset from {HF_DATASET_NAME}"
+        )
 
     output_path.write_text(
         "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n",

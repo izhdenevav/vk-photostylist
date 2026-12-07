@@ -5,10 +5,12 @@ import pytest
 import torch
 
 from vk_photostylist.infer.export_onnx import _CausalLMLogitsWrapper
-from vk_photostylist.infer.export_tensorrt import build_trtexec_command, export_to_tensorrt
+from vk_photostylist.infer.export_tensorrt import (
+    build_trtexec_command,
+    export_to_tensorrt,
+)
 from vk_photostylist.infer.styles import Style
 from vk_photostylist.infer.triton_client import TritonStyleClient
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,7 +69,10 @@ def test_triton_client_payload_and_response_parsing():
     assert payload["inputs"][0]["data"] == ["сделай чб"]
     assert payload["outputs"] == [{"name": "STYLE"}]
 
-    assert client.parse_response({"outputs": [{"data": ["monochrome"]}]}) is Style.MONOCHROME
+    assert (
+        client.parse_response({"outputs": [{"data": ["monochrome"]}]})
+        is Style.MONOCHROME
+    )
     assert client.parse_response({"outputs": [{"data": ["unknown"]}]}) is Style.DEFAULT
     assert client.parse_response({}) is Style.DEFAULT
 
@@ -78,7 +83,9 @@ def test_triton_client_classify_empty_and_http_call():
 
     fake_response = MagicMock()
     fake_response.json.return_value = {"outputs": [{"data": ["vignette"]}]}
-    with patch("vk_photostylist.infer.triton_client.requests.post", return_value=fake_response) as mock_post:
+    with patch(
+        "vk_photostylist.infer.triton_client.requests.post", return_value=fake_response
+    ) as mock_post:
         result = client.classify("  добавь виньетку ")
 
     assert result is Style.VIGNETTE

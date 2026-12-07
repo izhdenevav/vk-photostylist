@@ -1,10 +1,9 @@
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 import fire
-
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ONNX_FILE = ROOT / "artifacts" / "onnx" / "model.onnx"
