@@ -1,0 +1,21 @@
+services:
+  triton:
+    build:
+      context: ..
+      dockerfile: triton/Dockerfile.triton
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+      - "8002:8002"
+    environment:
+      - STYLE_MODEL_DIR=/model_weights
+    volumes:
+      - ./model_repository:/models:ro
+      - ../artifacts/qwen2.5-1.5b-merged:/model_weights:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

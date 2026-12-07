@@ -90,7 +90,10 @@ def evaluate(rows, answers, styles, name):
         row[f"{name}_style"] = prediction
 
     return {
-        "correct": sum(a == b for a, b in zip(expected, predicted, strict=True)),
+        "correct": sum(
+            exp_style == pred_style
+            for exp_style, pred_style in zip(expected, predicted, strict=True)
+        ),
         "total": len(rows),
         "accuracy": accuracy_score(expected, predicted),
         "macro_f1": f1_score(
@@ -100,7 +103,7 @@ def evaluate(rows, answers, styles, name):
             average="macro",
             zero_division=0,
         ),
-        "valid_json_rate": sum(p != INVALID for p in predicted) / len(rows),
+        "valid_json_rate": sum(pred != INVALID for pred in predicted) / len(rows),
     }
 
 

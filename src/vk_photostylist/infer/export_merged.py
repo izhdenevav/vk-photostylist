@@ -1,14 +1,15 @@
-import argparse
 import gc
 import json
 import statistics
 import time
 from pathlib import Path
 
+import fire
 import torch
 from peft import PeftConfig, PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from vk_photostylist.data.download import ensure_adapter
 from vk_photostylist.infer.local_classifier import (
     DEFAULT_ADAPTER_DIR,
     LocalStyleClassifier,
@@ -34,15 +35,15 @@ BENCHMARK_QUERIES = [
 
 
 def export_merged_model(
-    adapter_dir: Path = DEFAULT_ADAPTER_DIR,
-    output_dir: Path = DEFAULT_MERGED_DIR,
+    adapter_dir: Path | str = DEFAULT_ADAPTER_DIR,
+    output_dir: Path | str = DEFAULT_MERGED_DIR,
     local_files_only: bool = True,
 ) -> Path:
-    adapter_dir = Path(adapter_dir).resolve()
-    output_dir = Path(output_dir).resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    adapter_path = ensure_adapter(Path(adapter_dir), repo_root=ROOT)
+    output_path = Path(output_dir).resolve()
+    output_path.mkdir(parents=True, exist_ok=True)
 
-    adapter_config = PeftConfig.from_pretrained(str(adapter_dir))
+    adapter_config = PeftConfig.from_pretrained(str(adapter_path))
     base_model_name = adapter_config.base_model_name_or_path
 
     dtype = (
@@ -60,18 +61,18 @@ def export_merged_model(
         attn_implementation="sdpa",
         local_files_only=local_files_only,
     )
-    peft_model = PeftModel.from_pretrained(base_model, str(adapter_dir))
+    peft_model = PeftModel.from_pretrained(base_model, str(adapter_path))
     merged_model = peft_model.merge_and_unload()
 
-    merged_model.save_pretrained(output_dir, safe_serialization=True)
-    tokenizer.save_pretrained(output_dir)
+    merged_model.save_pretrained(output_path, safe_serialization=True)
+    tokenizer.save_pretrained(output_path)
 
     del merged_model, peft_model, base_model
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    return output_dir
+    return output_path
 
 
 def benchmark_classifier(
@@ -80,8 +81,8 @@ def benchmark_classifier(
     warmup: int = 2,
     repeats: int = 2,
 ) -> dict:
-    for q in queries[:warmup]:
-        classifier.classify(q)
+    for query in queries[:warmup]:
+        classifier.classify(query)
 
     if classifier.device.type == "cuda":
         torch.cuda.synchronize()
@@ -90,15 +91,15 @@ def benchmark_classifier(
     predictions: list[str] = []
 
     for rep in range(repeats):
-        for q in queries:
+        for query in queries:
             if classifier.device.type == "cuda":
                 torch.cuda.synchronize()
-            t0 = time.perf_counter()
-            style = classifier.classify(q)
+            started_at = time.perf_counter()
+            style = classifier.classify(query)
             if classifier.device.type == "cuda":
                 torch.cuda.synchronize()
-            dt_ms = (time.perf_counter() - t0) * 1000.0
-            latencies_ms.append(dt_ms)
+            elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+            latencies_ms.append(elapsed_ms)
             if rep == 0:
                 predictions.append(style.value)
 
@@ -116,23 +117,19 @@ def benchmark_classifier(
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Merge LoRA adapter into base Qwen model and benchmark latency"
-    )
-    parser.add_argument("--adapter-dir", type=Path, default=DEFAULT_ADAPTER_DIR)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_MERGED_DIR)
-    parser.add_argument("--skip-benchmark", action="store_true")
-    args = parser.parse_args()
-
-    print(f"Merging {args.adapter_dir} -> {args.output_dir} ...", flush=True)
-    merged_dir = export_merged_model(args.adapter_dir, args.output_dir)
+def run_export(
+    adapter_dir: str = str(DEFAULT_ADAPTER_DIR),
+    output_dir: str = str(DEFAULT_MERGED_DIR),
+    skip_benchmark: bool = False,
+) -> dict | None:
+    print(f"Merging {adapter_dir} -> {output_dir} ...", flush=True)
+    merged_dir = export_merged_model(adapter_dir, output_dir)
     print(f"Saved merged model to {merged_dir}", flush=True)
 
-    if args.skip_benchmark:
-        return
+    if skip_benchmark:
+        return None
 
-    peft_clf = LocalStyleClassifier(args.adapter_dir, merge_adapter=False)
+    peft_clf = LocalStyleClassifier(adapter_dir, merge_adapter=False)
     peft_stats = benchmark_classifier(peft_clf, BENCHMARK_QUERIES)
     del peft_clf
     gc.collect()
@@ -152,9 +149,11 @@ def main() -> None:
     report = {
         "exact_prediction_match": exact_match,
         "speedup_ratio": speedup,
-        "peft_lora": {k: v for k, v in peft_stats.items() if k != "predictions"},
+        "peft_lora": {
+            key: val for key, val in peft_stats.items() if key != "predictions"
+        },
         "merged_standalone": {
-            k: v for k, v in merged_stats.items() if k != "predictions"
+            key: val for key, val in merged_stats.items() if key != "predictions"
         },
     }
     report_path = merged_dir / "benchmark.json"
@@ -164,6 +163,11 @@ def main() -> None:
     print(json.dumps(report, indent=2), flush=True)
     if not exact_match:
         raise RuntimeError("Merged model predictions differ from PEFT model!")
+    return report
+
+
+def main() -> None:
+    fire.Fire(run_export)
 
 
 if __name__ == "__main__":
