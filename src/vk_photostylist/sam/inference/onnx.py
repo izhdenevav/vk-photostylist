@@ -115,7 +115,7 @@ class ONNXInferenceEngine(BaseInferenceEngine):
         image, orig_size, new_size, scale = self._preprocess_image(image)
         self._image_embedding = self._extract_image_embedding(image)
 
-        scaled_coords = [[c[0] * scale, c[1] * scale] for c in point_coords]
+        scaled_coords = [[coord[0] * scale, coord[1] * scale] for coord in point_coords]
         scaled_coords.append([0.0, 0.0])
         padded_labels = [*point_labels, -1]
 

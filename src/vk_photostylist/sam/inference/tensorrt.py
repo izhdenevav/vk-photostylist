@@ -16,26 +16,23 @@ class TensorRTInferenceEngine(ONNXInferenceEngine):
         options = ort.SessionOptions()
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
-        CACHE_PATH = Path(".trt_cachce/")
-        CACHE_PATH.mkdir(exist_ok=True)
+        cache_path = Path(".trt_cache")
+        cache_path.mkdir(exist_ok=True)
 
         trt_provider_options = {
             "trt_fp16_enable": "True",
             "trt_engine_cache_enable": "True",
-            "trt_engine_cache_path": str(CACHE_PATH.resolve()),
+            "trt_engine_cache_path": str(cache_path.resolve()),
         }
 
         try:
             import os
             import sys
 
-            venv_base = sys.prefix
-            trt_libs_dir = os.path.join(
-                venv_base, "Lib", "site-packages", "tensorrt_libs"
-            )
+            trt_libs_dir = Path(sys.prefix) / "Lib" / "site-packages" / "tensorrt_libs"
 
-            if os.path.exists(trt_libs_dir):
-                os.add_dll_directory(trt_libs_dir)
+            if trt_libs_dir.exists() and hasattr(os, "add_dll_directory"):
+                os.add_dll_directory(str(trt_libs_dir))
 
             session = ort.InferenceSession(
                 model_path,

@@ -33,7 +33,7 @@ class ForegroundMask(BaseModule):
         )
 
     def _find_mask_naive(self, image: np.ndarray | cv2.UMat):
-        h, w = _to_ndarray(image).shape[:2]
+        height, width = _to_ndarray(image).shape[:2]
 
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
@@ -53,8 +53,10 @@ class ForegroundMask(BaseModule):
 
         chroma_mask = ((sat_hsv > 50) & (l_lab > 60) & (l_lab < 220)).astype(np.float32)
 
-        yy, xx = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
-        center_dist = np.sqrt((yy - h // 2) ** 2 + (xx - w // 2) ** 2) / (h // 2)
+        yy, xx = np.meshgrid(np.arange(height), np.arange(width), indexing="ij")
+        center_dist = np.sqrt((yy - height // 2) ** 2 + (xx - width // 2) ** 2) / (
+            height // 2
+        )
         fg_proba = np.clip(1.0 - center_dist * 0.3, 0.2, 1.0)
 
         score = (
@@ -97,8 +99,8 @@ class ForegroundMask(BaseModule):
         self, mask: np.ndarray
     ) -> tuple[tuple[int, int], tuple[int, int]]:
         pts = cv2.findNonZero(mask)
-        x, y, w, h = cv2.boundingRect(pts)
-        return (x, y), (x + w, y + h)
+        left, top, box_w, box_h = cv2.boundingRect(pts)
+        return (left, top), (left + box_w, top + box_h)
 
     @override
     def __call__(self, image: np.ndarray | cv2.UMat):
