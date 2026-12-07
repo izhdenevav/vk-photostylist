@@ -58,10 +58,21 @@ class ONNXInferenceEngine(BaseInferenceEngine):
         self,
         model_path: Path | str,
     ) -> ort.InferenceSession:
-        session = ort.InferenceSession(
-            model_path,
-            providers=self._providers,
-        )
+        try:
+            session = ort.InferenceSession(
+                model_path,
+                providers=self._providers,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.warning(
+                "Session failed with providers %s (%s), falling back to CPUExecutionProvider",
+                self._providers,
+                exc,
+            )
+            session = ort.InferenceSession(
+                model_path,
+                providers=["CPUExecutionProvider"],
+            )
 
         active_providers = session.get_providers()
         _LOGGER.info(f"Session created. Active providers: {active_providers}")
