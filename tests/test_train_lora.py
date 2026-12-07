@@ -4,8 +4,8 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from omegaconf import OmegaConf
 
+from vk_photostylist.commands import _compose_config
 from vk_photostylist.infer.styles import Style, get_style_values
 from vk_photostylist.train.train_lora import ROOT, encode_row, read_rows, split_rows
 
@@ -45,7 +45,8 @@ def test_read_rows_rejects_invalid_entries(tmp_path: Path, payload: dict, match:
 
 def test_raw_dataset_is_valid_and_covers_all_styles():
     data_path = ROOT / "src" / "data" / "raw" / "styles.jsonl"
-    assert data_path.is_file()
+    if not data_path.is_file():
+        pytest.skip("Dataset not pulled via DVC")
 
     rows = read_rows(data_path)
     assert len(rows) > 0
@@ -118,16 +119,15 @@ def test_encode_row_masks_prompt_and_appends_eos():
 
 
 def test_train_config_has_valid_hyperparameters():
-    cfg_path = ROOT / "configs" / "train.yaml"
-    assert cfg_path.is_file()
-
-    cfg = OmegaConf.load(cfg_path)
-    assert cfg.model == "Qwen/Qwen2.5-1.5B-Instruct"
-    assert (ROOT / cfg.data).is_file()
-    assert cfg.epochs > 0
-    assert cfg.batch_size > 0
-    assert cfg.gradient_accumulation > 0
-    assert 0 < cfg.learning_rate < 1
-    assert cfg.lora_rank > 0
-    assert cfg.lora_alpha > 0
-    assert 0 <= cfg.lora_dropout < 1
+    cfg = _compose_config()
+    assert cfg.model.name == "Qwen/Qwen2.5-1.5B-Instruct"
+    assert cfg.model.lora_rank > 0
+    assert cfg.model.lora_alpha > 0
+    assert 0 <= cfg.model.lora_dropout < 1
+    assert cfg.train.epochs > 0
+    assert cfg.train.batch_size > 0
+    assert cfg.train.gradient_accumulation > 0
+    assert 0 < cfg.train.learning_rate < 1
+    assert cfg.logging.tracking_uri == "http://127.0.0.1:8080"
+    assert cfg.logging.plots_dir == "plots"
+    assert 0 < cfg.data.test_size < 1

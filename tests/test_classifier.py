@@ -86,6 +86,7 @@ def _make_stub_classifier(
     classifier = LocalStyleClassifier.__new__(LocalStyleClassifier)
     classifier.device = torch.device("cpu")
     classifier.system_prompt = build_system_prompt()
+    classifier.max_new_tokens = 50
 
     tokenizer = MagicMock()
     tokenizer.pad_token_id = 0
@@ -166,8 +167,10 @@ def test_benchmark_classifier_reports_metrics():
 
 
 def test_default_lora_adapter_files_and_config():
+    if not (DEFAULT_ADAPTER_DIR / "adapter_config.json").is_file():
+        pytest.skip("LoRA adapter not pulled via DVC")
+
     assert DEFAULT_ADAPTER_DIR.is_dir()
-    assert (DEFAULT_ADAPTER_DIR / "adapter_config.json").is_file()
     assert (DEFAULT_ADAPTER_DIR / "adapter_model.safetensors").is_file()
     assert (DEFAULT_ADAPTER_DIR / "adapter_model.safetensors").stat().st_size > 0
 
@@ -179,6 +182,8 @@ def test_default_lora_adapter_files_and_config():
 
 
 def test_local_classifier_end_to_end_if_base_model_cached():
+    if not (DEFAULT_ADAPTER_DIR / "adapter_config.json").is_file():
+        pytest.skip("LoRA adapter not pulled via DVC")
     cached = try_to_load_from_cache("Qwen/Qwen2.5-1.5B-Instruct", "config.json")
     if not isinstance(cached, str):
         pytest.skip(
