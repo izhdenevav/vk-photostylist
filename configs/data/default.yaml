@@ -1,0 +1,4 @@
+path: src/data/raw/styles.jsonl
+dvc_remote: local_storage
+test_size: 0.30
+val_test_ratio: 0.50

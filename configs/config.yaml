@@ -1,0 +1,13 @@
+defaults:
+  - data: default
+  - model: qwen_lora
+  - train: default
+  - logging: mlflow
+  - serving: default
+  - _self_
+
+seed: 42
+
+hydra:
+  job:
+    chdir: false

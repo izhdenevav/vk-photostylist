@@ -1,0 +1,5 @@
+outs:
+- md5: 4263676a64a41d2c62eb684e330acca8
+  size: 546845
+  hash: md5
+  path: styles.jsonl

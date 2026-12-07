@@ -1,0 +1,13 @@
+name: Qwen/Qwen2.5-1.5B-Instruct
+adapter_dir: models/qwen2.5-1.5b-styles-lora
+merged_dir: artifacts/qwen2.5-1.5b-merged
+lora_rank: 16
+lora_alpha: 16
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+max_new_tokens: 50
+attn_implementation: sdpa
