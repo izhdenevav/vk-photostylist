@@ -92,8 +92,142 @@ _Агапова Александра, Ижденева Влада, Максим�
 
 # Установка
 
+Проект использует Python `3.13` и менеджер окружений `uv`.
+
+```bash
+git clone https://github.com/izhdenevav/vk-photostylist.git
+cd vk-photostylist
+
+# Установка зависимостей (CPU)
+uv sync --frozen --group dev
+
+# Для обучения и GPU-инференса с CUDA 13.0
+uv sync --frozen --group dev --extra torch-cu130
+
+source .venv/bin/activate
+pre-commit install
+pre-commit run --all-files
+
+# Загрузка датасета и весов адаптера через DVC
+vk-photostylist download
+```
+
+Для запуска ВК-бота создайте файл `.env` в корне репозитория:
+
+```env
+VK_TOKEN=<токен_сообщества_ВК>
+GROUP_ID=<id_сообщества_ВК>
+```
+
 # Обучение
+
+Все гиперпараметры вынесены в иерархические конфиги Hydra в директории `configs/` (`config.yaml` + группы `data/`, `model/`, `train/`, `logging/`, `serving/`). Логирование метрик, гиперпараметров, хеша данных и `git_commit` ведётся в MLflow (по умолчанию `http://127.0.0.1:8080`, задаётся в `configs/logging/mlflow.yaml`). Графики обучения и сводка экспериментов сохраняются в директорию `plots/`.
+
+```bash
+# Локальный MLflow-сервер (в отдельном терминале)
+mlflow server --host 127.0.0.1 --port 8080
+
+# Запуск обучения LoRA (данные подтягиваются через DVC)
+vk-photostylist train
+
+# Переопределение параметров Hydra через CLI
+vk-photostylist train train.epochs=1 train.learning_rate=0.00023 model.lora_rank=16
+
+# Подбор гиперпараметров через Optuna
+vk-photostylist tune --n_trials=6 --max_steps=50 --eval_steps=25
+```
+
+Графики обучения, динамики LR/градиентов и метрик сохраняются в директорию `plots/`:
+
+- `plots/train_loss_curve.png`
+- `plots/lr_and_grad_norm.png`
+- `plots/metrics_comparison.png`
+- `plots/latency_benchmark.png`
+- `plots/experiment_summary.json`
 
 # Production preparation
 
+Подготовка натренированной модели к продакшену включает три последовательных шага:
+
+1. **Слияние весов LoRA в базовую модель (`safetensors`):**
+
+```bash
+vk-photostylist export
+```
+
+На RTX 4070 слияние весов ускоряет инференс в **1.41×** при полностью идентичных предсказаниях:
+
+- **PEFT LoRA (v3):** mean `187.7 ms`, median `186.2 ms`, p95 `204.1 ms` (`5.33 req/s`)
+- **Merged standalone:** mean `132.8 ms`, median `133.0 ms`, p95 `142.4 ms` (`7.53 req/s`)
+
+2. **Экспорт объединённой модели в ONNX (с проверкой в ONNX Runtime):**
+
+```bash
+vk-photostylist export_onnx
+```
+
+Экспортирует граф `(input_ids, attention_mask) -> logits` с динамическими осями (`batch_size`, `sequence_length`) и внешними весами в `artifacts/onnx/model.onnx` + сохраняет отчёт верификации `artifacts/onnx/export_report.json`.
+
+3. **Конвертация ONNX-модели в TensorRT FP16 engine:**
+
+```bash
+# Через локальный trtexec / TensorRT Python API:
+vk-photostylist export_tensorrt
+
+# Или внутри официального NVIDIA TensorRT Docker-контейнера:
+vk-photostylist export_tensorrt --use_docker=True
+```
+
+Результат сохраняется в `artifacts/tensorrt/model.engine`. Для модулей сегментации (MobileSAM) также реализованы бэкенды ONNX Runtime и TensorRT (`src/vk_photostylist/sam/inference/`).
+
 # Infer
+
+Инференс отделён от кода обучения (`src/vk_photostylist/infer/`) и поддерживает три способа запуска: CLI, Triton Inference Server и ВК-бот.
+
+### 1. Запуск предсказания из CLI
+
+```bash
+# Классификация текстового запроса -> JSON {"style": "<код>"}
+vk-photostylist infer --text="сделай фото как в старом пленочном кино"
+
+# Классификация + обработка изображения выбранным OpenCV-стилем
+vk-photostylist infer \
+  --text="добавь виньетку по краям" \
+  --image_path=tests/data/images/cat.jpg \
+  --output_path=cat_vignette.jpg
+
+# Инференс на объединённой standalone-модели
+vk-photostylist infer \
+  --text="сделай фото черно-белым" \
+  --model_dir=artifacts/qwen2.5-1.5b-merged
+```
+
+Формат входных данных:
+
+- `text`: произвольная строка на естественном языке (русский или английский).
+- `image_path` (опционально): путь к изображению `.jpg` / `.png`.
+
+Формат выходных данных:
+
+- Словарь `{"style": "<код_стиля>"}` (один из 11 кодов `Style`), а при переданном `image_path` - также `output_path` с обработанным JPEG-изображением.
+
+### 2. Triton Inference Server (Docker)
+
+Конфигурация модели и Python-бэкенд лежат в `triton/model_repository/style_classifier/` (`config.pbtxt`, `1/model.py`).
+
+```bash
+# Запуск Triton Inference Server (HTTP :8000, gRPC :8001, Metrics :8002)
+docker compose -f triton/docker-compose.yml up --build
+
+# Проверка готовности сервера
+curl -i http://127.0.0.1:8000/v2/health/ready
+
+# Запрос через HTTP-клиент
+vk-photostylist infer_triton --text="добавь виньетку по краям"
+```
+
+### 3. Запуск ВК-бота
+
+```bash
+vk-photostylist bot
+```

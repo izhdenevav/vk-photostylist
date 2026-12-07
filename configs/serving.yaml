@@ -1,5 +1,0 @@
-# configs/serving.yaml
-vk:
-  vk_token: ${oc.env:VK_TOKEN}
-inference_server:
-  address: "http://127.0.0.1:8080"

@@ -1,8 +1,8 @@
-import argparse
 import gc
 import json
 from collections import defaultdict
 
+import fire
 import optuna
 import torch
 from peft import LoraConfig, TaskType, get_peft_model
@@ -16,8 +16,15 @@ from transformers import (
     set_seed,
 )
 
+from vk_photostylist.data.download import ensure_dataset
 from vk_photostylist.infer.prompts import build_system_prompt
-from vk_photostylist.train.train_lora import ROOT, encode_row, read_rows, split_rows
+from vk_photostylist.train.train_lora import (
+    IGNORE_LABEL_ID,
+    ROOT,
+    encode_row,
+    read_rows,
+    split_rows,
+)
 
 TARGET_MODULE_PRESETS = {
     "qv": ["q_proj", "v_proj"],
@@ -40,12 +47,14 @@ class _OptunaPruningCallback(TrainerCallback):
             raise optuna.TrialPruned()
 
 
-def _stratified_subset(rows, indices, per_class: int, seed: int):
-    by_style = defaultdict(list)
+def _stratified_subset(
+    rows: list[dict], indices: list[int], per_class: int
+) -> list[int]:
+    by_style: dict[str, list[int]] = defaultdict(list)
     for idx in indices:
         by_style[rows[idx]["style"]].append(idx)
 
-    selected = []
+    selected: list[int] = []
     for style in sorted(by_style):
         selected.extend(by_style[style][:per_class])
     return selected
@@ -66,14 +75,14 @@ def run_study(
     if not torch.cuda.is_bf16_supported():
         raise RuntimeError("The selected GPU does not support BF16")
 
-    data_path = ROOT / data_rel
+    data_path = ensure_dataset(ROOT / data_rel, repo_root=ROOT)
     output_dir = ROOT / output_rel
     output_dir.mkdir(parents=True, exist_ok=True)
 
     rows = read_rows(data_path)
     splits = split_rows(rows, seed)
     val_indices = _stratified_subset(
-        rows, splits["validation"], per_class=val_per_class, seed=seed
+        rows, splits["validation"], per_class=val_per_class
     )
 
     system_prompt = build_system_prompt()
@@ -81,9 +90,9 @@ def run_study(
     tokenizer.padding_side = "right"
 
     train_data = [
-        encode_row(rows[i], tokenizer, system_prompt) for i in splits["train"]
+        encode_row(rows[idx], tokenizer, system_prompt) for idx in splits["train"]
     ]
-    val_data = [encode_row(rows[i], tokenizer, system_prompt) for i in val_indices]
+    val_data = [encode_row(rows[idx], tokenizer, system_prompt) for idx in val_indices]
 
     print(
         f"Optuna HPO: {n_trials} trials, max_steps={max_steps}, "
@@ -95,7 +104,7 @@ def run_study(
         tokenizer=tokenizer,
         padding=True,
         pad_to_multiple_of=8,
-        label_pad_token_id=-100,
+        label_pad_token_id=IGNORE_LABEL_ID,
     )
 
     def objective(trial: optuna.Trial) -> float:
@@ -175,23 +184,23 @@ def run_study(
     study = optuna.create_study(
         study_name="qwen25-15b-styles-lora",
         storage=storage,
-        load_if_exists=False,
+        load_if_exists=True,
         direction="minimize",
         sampler=optuna.samplers.TPESampler(seed=seed),
         pruner=optuna.pruners.MedianPruner(n_startup_trials=3, n_warmup_steps=0),
     )
 
-    # Enqueue v2 baseline config as Trial 0 for a direct apples-to-apples reference
-    study.enqueue_trial(
-        {
-            "learning_rate": 2e-4,
-            "lora_rank": 8,
-            "lora_alpha_mult": 2,
-            "lora_dropout": 0.05,
-            "weight_decay": 0.0,
-            "target_modules": "qv",
-        }
-    )
+    if len(study.trials) == 0:
+        study.enqueue_trial(
+            {
+                "learning_rate": 2e-4,
+                "lora_rank": 8,
+                "lora_alpha_mult": 2,
+                "lora_dropout": 0.05,
+                "weight_decay": 0.0,
+                "target_modules": "qv",
+            }
+        )
 
     study.optimize(objective, n_trials=n_trials)
 
@@ -211,19 +220,18 @@ def run_study(
         "best_params": best_params,
         "trials": [
             {
-                "number": t.number,
-                "state": t.state.name,
-                "value": t.value,
-                "params": t.params,
+                "number": trial_item.number,
+                "state": trial_item.state.name,
+                "value": trial_item.value,
+                "params": trial_item.params,
             }
-            for t in study.trials
+            for trial_item in study.trials
         ],
     }
 
     report_path = output_dir / "best_params.json"
     report_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    print("\n=== OPTUNA STUDY COMPLETE ===", flush=True)
     print(f"Best trial: #{best.number}, eval_loss={best.value:.6f}", flush=True)
     print(f"Best params: {json.dumps(best_params, indent=2)}", flush=True)
     print(f"Report: {report_path}", flush=True)
@@ -231,19 +239,7 @@ def run_study(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Optuna HPO for Qwen2.5-1.5B LoRA")
-    parser.add_argument("--n-trials", type=int, default=6)
-    parser.add_argument("--max-steps", type=int, default=50)
-    parser.add_argument("--eval-steps", type=int, default=25)
-    parser.add_argument("--output", type=str, default="artifacts/optuna")
-    args = parser.parse_args()
-
-    run_study(
-        output_rel=args.output,
-        n_trials=args.n_trials,
-        max_steps=args.max_steps,
-        eval_steps=args.eval_steps,
-    )
+    fire.Fire(run_study)
 
 
 if __name__ == "__main__":

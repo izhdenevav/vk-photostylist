@@ -1,0 +1,82 @@
+{
+  "metrics": {
+    "base_ood": {
+      "correct": 36,
+      "total": 55,
+      "accuracy": 0.6545454545454545,
+      "macro_f1": 0.637914862914863,
+      "valid_json_rate": 0.9454545454545454
+    },
+    "v1_ood": {
+      "correct": 41,
+      "total": 55,
+      "accuracy": 0.7454545454545455,
+      "macro_f1": 0.7564475928112291,
+      "valid_json_rate": 1.0
+    },
+    "v1_v2test": {
+      "correct": 767,
+      "total": 802,
+      "accuracy": 0.956359102244389,
+      "macro_f1": 0.9626603544618878,
+      "valid_json_rate": 0.9987531172069826
+    },
+    "v2_ood": {
+      "correct": 48,
+      "total": 55,
+      "accuracy": 0.8727272727272727,
+      "macro_f1": 0.869605142332415,
+      "valid_json_rate": 1.0
+    },
+    "v2_v2test": {
+      "correct": 777,
+      "total": 802,
+      "accuracy": 0.9688279301745636,
+      "macro_f1": 0.9718500743182209,
+      "valid_json_rate": 0.9987531172069826
+    },
+    "v3_ood": {
+      "correct": 50,
+      "total": 55,
+      "accuracy": 0.9090909090909091,
+      "macro_f1": 0.9070247933884297,
+      "valid_json_rate": 1.0
+    },
+    "v3_v2test": {
+      "correct": 786,
+      "total": 802,
+      "accuracy": 0.9800498753117207,
+      "macro_f1": 0.9830368491401038,
+      "valid_json_rate": 0.9975062344139651
+    }
+  },
+  "latency_benchmark": {
+    "exact_prediction_match": true,
+    "speedup_ratio": 1.414,
+    "peft_lora": {
+      "device": "cuda",
+      "num_runs": 24,
+      "mean_ms": 187.71,
+      "median_ms": 186.23,
+      "p95_ms": 204.06,
+      "throughput_rps": 5.33
+    },
+    "merged_standalone": {
+      "device": "cuda",
+      "num_runs": 24,
+      "mean_ms": 132.77,
+      "median_ms": 132.96,
+      "p95_ms": 142.35,
+      "throughput_rps": 7.53
+    }
+  },
+  "optuna_best_params": {
+    "learning_rate": 0.00022988,
+    "weight_decay": 0.0,
+    "lora_rank": 16,
+    "lora_alpha": 16,
+    "lora_dropout": 0.0,
+    "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"]
+  },
+  "optuna_best_eval_loss": 0.024077363312244415
+}

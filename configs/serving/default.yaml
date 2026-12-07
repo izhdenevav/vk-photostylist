@@ -1,0 +1,8 @@
+vk:
+  vk_token: ${oc.env:VK_TOKEN,""}
+  group_id: ${oc.env:GROUP_ID,""}
+inference_server:
+  address: "http://127.0.0.1:8080"
+image:
+  max_side: 1280
+  jpeg_quality: 95

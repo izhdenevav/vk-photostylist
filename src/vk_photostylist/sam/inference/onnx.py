@@ -58,10 +58,21 @@ class ONNXInferenceEngine(BaseInferenceEngine):
         self,
         model_path: Path | str,
     ) -> ort.InferenceSession:
-        session = ort.InferenceSession(
-            model_path,
-            providers=self._providers,
-        )
+        try:
+            session = ort.InferenceSession(
+                model_path,
+                providers=self._providers,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.warning(
+                "Session failed with providers %s (%s), falling back to CPUExecutionProvider",
+                self._providers,
+                exc,
+            )
+            session = ort.InferenceSession(
+                model_path,
+                providers=["CPUExecutionProvider"],
+            )
 
         active_providers = session.get_providers()
         _LOGGER.info(f"Session created. Active providers: {active_providers}")
@@ -115,7 +126,7 @@ class ONNXInferenceEngine(BaseInferenceEngine):
         image, orig_size, new_size, scale = self._preprocess_image(image)
         self._image_embedding = self._extract_image_embedding(image)
 
-        scaled_coords = [[c[0] * scale, c[1] * scale] for c in point_coords]
+        scaled_coords = [[coord[0] * scale, coord[1] * scale] for coord in point_coords]
         scaled_coords.append([0.0, 0.0])
         padded_labels = [*point_labels, -1]
 

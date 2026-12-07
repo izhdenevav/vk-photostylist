@@ -1,0 +1,6 @@
+outs:
+- md5: 595434d5a92ad780ea855fe3ee9c4dee.dir
+  size: 17463565
+  nfiles: 2
+  hash: md5
+  path: qwen2.5-1.5b-styles-lora

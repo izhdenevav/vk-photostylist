@@ -5,11 +5,13 @@ import torch
 from peft import PeftConfig, PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from vk_photostylist.data.download import ensure_adapter
 from vk_photostylist.infer.prompts import build_system_prompt
 from vk_photostylist.infer.styles import Style
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ADAPTER_DIR = ROOT / "models" / "qwen2.5-1.5b-styles-lora"
+DEFAULT_MAX_NEW_TOKENS = 50
 
 
 class LocalStyleClassifier:
@@ -18,9 +20,13 @@ class LocalStyleClassifier:
         model_dir: str | Path = DEFAULT_ADAPTER_DIR,
         merge_adapter: bool = False,
         device: str | None = None,
+        max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
     ) -> None:
         model_path = Path(model_dir).resolve()
+        if not model_path.exists():
+            model_path = ensure_adapter(model_path, repo_root=ROOT)
         is_adapter = (model_path / "adapter_config.json").is_file()
+        self.max_new_tokens = max_new_tokens
 
         if device is not None:
             self.device = torch.device(device)
@@ -78,7 +84,7 @@ class LocalStyleClassifier:
             **inputs,
             do_sample=False,
             num_beams=1,
-            max_new_tokens=50,
+            max_new_tokens=self.max_new_tokens,
             use_cache=True,
             pad_token_id=self.tokenizer.pad_token_id,
         )

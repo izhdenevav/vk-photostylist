@@ -1,0 +1,13 @@
+output: artifacts/qwen2.5-1.5b-v3
+epochs: 1
+max_steps: -1
+batch_size: 2
+eval_batch_size: 4
+gradient_accumulation: 8
+learning_rate: 0.00023
+weight_decay: 0.0
+warmup_steps: 10
+short_run_warmup_steps: 1
+lr_scheduler_type: cosine
+pad_to_multiple_of: 8
+logging_steps: 10
